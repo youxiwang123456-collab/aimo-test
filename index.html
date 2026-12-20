@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#7B2CBF">
+  <meta name="description" content="暧昧人格测试：12 种暧昧性格，24 道情境题，约 3 分钟鉴定你的暧昧段位。">
+  <title>暧昧人格测试 · 3 分钟鉴定你的暧昧段位</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">💕</span>
+      <span class="brand-text">
+        暧昧人格测试
+        <small>3 分钟鉴定你的暧昧段位</small>
+      </span>
+    </div>
+  </header>
+
+  <main id="main">
+    <section id="screen-home" class="screen home" aria-labelledby="hero-title">
+      <div class="hero">
+        <p class="eyebrow">暧昧测试 · 娱乐认证 · 约 3 分钟</p>
+        <h1 id="hero-title">你和TA之间，<br>有点什么吗？</h1>
+        <p class="hero-lede">24 道情境题，测测你的暧昧性格。</p>
+        <div id="peerBanner" class="peer-banner" hidden aria-live="polite"></div>
+        <div class="hero-actions">
+          <button id="startBtn" class="btn btn-primary" type="button">开始测试 →</button>
+        </div>
+        <p class="disclaimer">本测试纯属娱乐，不构成心理测评或任何官方认证。</p>
+      </div>
+
+      <aside class="hero-art" aria-hidden="true">
+        <div class="preview-card">
+          <div class="pc-top">
+            <span class="pc-badge">暧昧测试</span>
+            <span class="pc-date">CERTIFICATE PREVIEW</span>
+          </div>
+          <div class="pc-divider" aria-hidden="true"></div>
+          <p class="pc-title pc-title-preview">你的暧昧称号<br>正在等待揭晓</p>
+          <p class="pc-copy">做完 24 道题，揭晓你们之间的暧昧信号。</p>
+          <div class="pc-seal" aria-hidden="true">🎭</div>
+          <div class="pc-foot"><span>NO. HB-????</span><span>虚构娱乐 · 仅供参考</span></div>
+        </div>
+        <div class="pc-shadow-card" aria-hidden="true">
+          <span class="pc-sc-glyph">🌀</span>
+          <p class="pc-sc-name">暧昧试探高手</p>
+        <p class="pc-sc-field">试探领域 · 荣誉认证</p>
+        </div>
+        <div class="pc-shadow-card pc-shadow-b" aria-hidden="true">
+          <span class="pc-sc-glyph">🎭</span>
+          <p class="pc-sc-name">直球进攻型</p>
+        <p class="pc-sc-field">直球领域 · 荣誉认证</p>
+        </div>
+      </aside>
+    </section>
+
+    <section id="screen-quiz" class="screen quiz" hidden aria-labelledby="questionText">
+      <div class="quiz-head">
+        <div class="quiz-progress-label">
+          <span>委员会正在观察你</span>
+          <span id="progressCount">01 / 24</span>
+        </div>
+        <div class="progress-track" id="progressTrack" role="progressbar" aria-label="答题进度" aria-valuemin="1" aria-valuemax="24" aria-valuenow="1">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+      </div>
+
+      <div class="quiz-card">
+        <p class="question-eyebrow" id="questionNumber">问题 01</p>
+        <h2 id="questionText" tabindex="-1"></h2>
+        <div class="options" id="options" role="group" aria-label="答案选项"></div>
+        <div class="quiz-foot">
+          <button id="backBtn" class="btn-quiet" type="button" disabled>← 上一题</button>
+          <span class="quiz-hint">凭第一反应选 · 选完自动下一题</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="screen-loading" class="screen loading" hidden aria-live="polite">
+      <div class="loading-stamp" aria-hidden="true">💕</div>
+      <p class="eyebrow"><span>正在综合评估你的暧昧程度</span></p>
+      <h2>暧昧档案正在生成…</h2>
+      <p class="loading-sub" id="loadingLine">正在翻阅你的行为档案…</p>
+    </section>
+
+    <section id="screen-result" class="screen result" hidden aria-labelledby="resultHeadline">
+      <div class="result-head">
+        <p class="eyebrow"><span>测试完成</span><span>恭喜你</span></p>
+        <h2 id="resultHeadline">你的暧昧性格已鉴定。</h2>
+      </div>
+
+      <article id="certificate" class="certificate" aria-label="暧昧测试结果"></article>
+
+      <section id="duetBlock" class="duet-block" hidden aria-live="polite"></section>
+
+      <div class="result-actions">
+        <button id="copyResultBtn" class="btn btn-primary" type="button">复制结果文案</button>
+        <button id="saveImageBtn" class="btn btn-primary" type="button">保存分享长图</button>
+        <button id="restartBtn" class="btn btn-outline" type="button">再测一次</button>
+        <button id="printBtn" class="btn btn-text" type="button">打印 / 存为 PDF</button>
+      </div>
+      <p class="result-note">「保存分享长图」一键出图 · 同分时随机抽取<br>本结果为虚构娱乐性格标签，仅供娱乐</p>
+    </section>
+  </main>
+  <script src="./app.js"></script>
+</body>
+</html>
