@@ -47,6 +47,11 @@ header.topbar {
   z-index: 100;
 }
 
+/* 仅开始页显示顶部标题，答题/鉴定中/结果页一律隐藏 */
+body[data-screen]:not([data-screen="home"]) header.topbar {
+  display: none;
+}
+
 .brand {
   display: flex;
   align-items: center;
