@@ -384,8 +384,7 @@
 
   function renderCertificate(result) {
     el.certificate.className = 'diploma';
-    el.certificate.style.setProperty('--accent', result.accent);
-    el.certificate.style.setProperty('--soft', result.soft);
+    el.certificate.removeAttribute('style');
     el.certificate.setAttribute('aria-label', '暧昧测试结果：' + result.title);
     var traitHtml = result.traits.map(function (t) { return '<li>' + t + '</li>'; }).join('');
     var bestName = '', worstName = '';
