@@ -1,0 +1,6 @@
+server.js
+${APPDATA}/
+_probe*
+_v*.html
+_t.html
+*.png
