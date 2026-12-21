@@ -92,7 +92,8 @@
     <section id="screen-result" class="screen result" hidden aria-labelledby="resultHeadline">
       <div class="result-head">
         <p class="eyebrow"><span>测试完成</span><span>恭喜你</span></p>
-        <h2 id="resultHeadline">你的暧昧性格已鉴定。</h2>
+        <h2 id="resultHeadline">你的暧昧性格已鉴定</h2>
+        <p class="result-sub">24 项情境 · 12 种人格 · 鉴定书已盖章</p>
       </div>
 
       <article id="certificate" class="certificate" aria-label="暧昧测试结果"></article>
@@ -108,6 +109,25 @@
       <p class="result-note">「保存分享长图」一键出图 · 同分时随机抽取<br>本结果为虚构娱乐性格标签，仅供娱乐</p>
     </section>
   </main>
+  <div id="shareModal" class="share-modal" hidden role="dialog" aria-modal="true" aria-labelledby="shareTitle">
+    <div class="sm-panel">
+      <div class="sm-head">
+        <div>
+          <strong id="shareTitle">长图已生成</strong>
+          <span id="shareMeta" class="sm-meta"></span>
+        </div>
+        <button id="shareClose" class="sm-close" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="sm-body"><img id="shareImg" alt="暧昧人格测试结果长图"></div>
+      <div class="sm-foot">
+        <a id="shareDownload" class="btn btn-primary" href="#" download>保存到本地</a>
+        <button id="shareBack" class="btn btn-outline" type="button">返回结果</button>
+      </div>
+      <p class="sm-hint">手机上可长按图片保存到相册</p>
+    </div>
+  </div>
+
+  <script src="./vendor/html2canvas.min.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

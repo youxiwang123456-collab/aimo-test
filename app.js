@@ -114,6 +114,8 @@
     questionNumber: $('questionNumber'), questionText: $('questionText'), options: $('options'), backBtn: $('backBtn'),
     loadingLine: $('loadingLine'), resultHeadline: $('resultHeadline'), certificate: $('certificate'),
     copyResultBtn: $('copyResultBtn'), saveImageBtn: $('saveImageBtn'),
+    shareModal: $('shareModal'), shareImg: $('shareImg'), shareDownload: $('shareDownload'),
+    shareClose: $('shareClose'), shareBack: $('shareBack'), shareMeta: $('shareMeta'),
     restartBtn: $('restartBtn'), printBtn: $('printBtn'), duet: $('duetBlock'), peerBanner: $('peerBanner')
   };
   const state = { answers: new Array(QUESTIONS.length).fill(null), index: 0, locked: false, lastResult: null, peerId: null };
@@ -203,105 +205,260 @@
     }, 1150);
   }
 
-  function renderCertificate(result) {
-    el.certificate.style.setProperty('--cert-accent', result.accent);
-    el.certificate.style.setProperty('--cert-soft', result.soft);
-    el.certificate.setAttribute('aria-label', '暧昧测试结果：' + result.title);
-    const traitHtml = result.traits.map(function (t) { return '<li>' + t + '</li>'; }).join('');
-    const touchHtml = stars(result.touchLevel);
-    var radarKeys = Object.keys(result.radar);
-    var radarHtml = '';
-    radarKeys.forEach(function (key) {
-      var v = result.radar[key];
-      var pct = (v / 10 * 100).toFixed(0);
-      radarHtml += '<div class="radar-item"><span class="radar-label">' + key + '</span><div class="radar-bar"><div class="radar-fill" style="width:' + pct + '%;"></div></div><span class="radar-val">' + v + '</span></div>';
+  function hexA(hex, alpha) {
+    var h = String(hex || '#B4462A').replace('#', '');
+    if (h.length === 3) h = h.split('').map(function (c) { return c + c; }).join('');
+    var n = parseInt(h, 16);
+    if (isNaN(n)) return 'rgba(180, 70, 42, ' + alpha + ')';
+    return 'rgba(' + ((n >> 16) & 255) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255) + ', ' + alpha + ')';
+  }
+
+  function radarSvg(radar, accent) {
+    var keys = Object.keys(radar || {});
+    var n = keys.length || 5;
+    var cx = 170, cy = 150, R = 86;
+    function pt(i, ratio) {
+      var a = -Math.PI / 2 + i * 2 * Math.PI / n;
+      return [cx + Math.cos(a) * R * ratio, cy + Math.sin(a) * R * ratio];
+    }
+    var out = [];
+    out.push('<svg viewBox="0 0 340 300" role="img" aria-label="暧昧指数雷达图" xmlns="http://www.w3.org/2000/svg">');
+    [0.25, 0.5, 0.75, 1].forEach(function (f) {
+      var pts = [];
+      for (var i = 0; i < n; i++) {
+        var p = pt(i, f);
+        pts.push(p[0].toFixed(1) + ',' + p[1].toFixed(1));
+      }
+      out.push('<polygon points="' + pts.join(' ') + '" fill="' + (f === 1 ? 'rgba(255, 255, 255, 0.62)' : 'none') +
+        '" stroke="rgba(124, 58, 237, ' + (f === 1 ? '0.34' : '0.14') + ')" stroke-width="1"/>');
     });
+    for (var i = 0; i < n; i++) {
+      var p = pt(i, 1);
+      out.push('<line x1="' + cx + '" y1="' + cy + '" x2="' + p[0].toFixed(1) + '" y2="' + p[1].toFixed(1) +
+        '" stroke="rgba(124, 58, 237, 0.14)" stroke-width="1"/>');
+    }
+    var vp = [];
+    keys.forEach(function (k, i) {
+      var p = pt(i, Math.max(0.1, Math.min(1, (radar[k] || 0) / 10)));
+      vp.push(p[0].toFixed(1) + ',' + p[1].toFixed(1));
+    });
+    out.push('<polygon points="' + vp.join(' ') + '" fill="' + hexA(accent, 0.18) + '" stroke="' + accent +
+      '" stroke-width="2.4" stroke-linejoin="round"/>');
+    keys.forEach(function (k, i) {
+      var p = pt(i, Math.max(0.1, Math.min(1, (radar[k] || 0) / 10)));
+      out.push('<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="3" fill="#FFFFFF" stroke="' +
+        accent + '" stroke-width="2"/>');
+    });
+    keys.forEach(function (k, i) {
+      var a = -Math.PI / 2 + i * 2 * Math.PI / n;
+      var lx = cx + Math.cos(a) * (R + 27);
+      var ly = cy + Math.sin(a) * (R + 27);
+      var anchor = Math.abs(Math.cos(a)) < 0.35 ? 'middle' : (Math.cos(a) > 0 ? 'start' : 'end');
+      var isTop = Math.sin(a) < -0.4;
+      var nameY = isTop ? ly - 12 : ly;
+      var valY = isTop ? ly + 2 : ly + 15;
+      out.push('<text x="' + lx.toFixed(1) + '" y="' + nameY.toFixed(1) + '" text-anchor="' + anchor +
+        '" font-size="12" letter-spacing="1" fill="#6B5B7E" font-family="PingFang SC, Microsoft YaHei, sans-serif">' +
+        k + '</text>');
+      out.push('<text x="' + lx.toFixed(1) + '" y="' + valY.toFixed(1) + '" text-anchor="' + anchor +
+        '" font-size="12" font-weight="bold" fill="' + accent + '" font-family="Georgia, serif">' +
+        (radar[k] || 0) + '</text>');
+    });
+    out.push('</svg>');
+    return out.join('');
+  }
+
+  /* 统一印章：所有结果共用同一枚“暧昧人格测试委员会”认证章（canvas 绘制，长图截图更稳） */
+  function sealText(c, text, y, fs, sp, fill, weight, family) {
+    c.save();
+    c.font = weight + ' ' + fs + 'px ' + family;
+    c.fillStyle = fill;
+    c.textAlign = 'center';
+    c.textBaseline = 'alphabetic';
+    var chars = text.split('');
+    var widths = chars.map(function (ch) { return c.measureText(ch).width; });
+    var total = widths.reduce(function (a, b) { return a + b; }, 0) + sp * (chars.length - 1);
+    var x = 80 - total / 2;
+    chars.forEach(function (ch, i) {
+      c.fillText(ch, x + widths[i] / 2, y);
+      x += widths[i] + sp;
+    });
+    c.restore();
+  }
+
+  function sealArc(c, text, r, fs, sp, fill, weight, family, bottom) {
+    c.save();
+    c.font = weight + ' ' + fs + 'px ' + family;
+    c.fillStyle = fill;
+    c.textAlign = 'center';
+    c.textBaseline = 'alphabetic';
+    var chars = text.split('');
+    var widths = chars.map(function (ch) { return c.measureText(ch).width; });
+    var total = widths.reduce(function (a, b) { return a + b; }, 0) + sp * (chars.length - 1);
+    var dir = bottom ? -1 : 1;
+    var cursor = (bottom ? Math.PI / 2 : -Math.PI / 2) - dir * (total / 2) / r;
+    chars.forEach(function (ch, i) {
+      var adv = (widths[i] + sp) / r;
+      var mid = cursor + dir * adv / 2;
+      c.save();
+      c.translate(80 + Math.cos(mid) * r, 80 + Math.sin(mid) * r);
+      c.rotate(bottom ? mid - Math.PI / 2 : mid + Math.PI / 2);
+      c.fillText(ch, 0, 0);
+      c.restore();
+      cursor += dir * adv;
+    });
+    c.restore();
+  }
+
+  function sealStamp() {
+    var D = 3, S = 160;
+    var cv = document.createElement('canvas');
+    cv.width = cv.height = S * D;
+    cv.className = 'dp-stamp';
+    cv.setAttribute('role', 'img');
+    cv.setAttribute('aria-label', '暧昧人格测试委员会 认证印章');
+    var c = cv.getContext('2d');
+    c.scale(D, D);
+    var serif = '"Songti SC", STSong, SimSun, serif';
+    var ink = c.createLinearGradient(20, 16, 140, 144);
+    ink.addColorStop(0, '#6A1FA8');
+    ink.addColorStop(0.5, '#5A189A');
+    ink.addColorStop(1, '#7B2CBF');
+
+    c.strokeStyle = ink;
+    c.lineWidth = 1.8;
+    c.beginPath(); c.arc(80, 80, 76, 0, Math.PI * 2); c.stroke();
+
+    c.save();
+    c.globalAlpha = 0.3; c.lineWidth = 0.5;
+    c.beginPath(); c.arc(80.6, 79.4, 76, 0, Math.PI * 2); c.stroke();
+    c.restore();
+
+    c.save();
+    c.globalAlpha = 0.6; c.lineWidth = 0.6;
+    c.beginPath(); c.arc(80, 80, 71, 0, Math.PI * 2); c.stroke();
+    c.restore();
+
+    c.save();
+    c.globalAlpha = 0.45; c.lineWidth = 1.6; c.lineCap = 'round';
+    c.setLineDash([0.5, 4.2]);
+    c.beginPath(); c.arc(80, 80, 67.5, 0, Math.PI * 2); c.stroke();
+    c.restore();
+
+    c.save();
+    c.strokeStyle = '#7B2CBF'; c.globalAlpha = 0.5; c.lineWidth = 0.5;
+    c.setLineDash([1.4, 3]);
+    c.beginPath(); c.arc(80, 80, 46, 0, Math.PI * 2); c.stroke();
+    c.restore();
+
+    sealArc(c, '暧昧人格测试委员会', 52.5, 12, 2.6, ink, '700', serif, false);
+    sealArc(c, 'AMBIGUOUS · BEHAVIOR · AWARDS', 62, 6.2, 1.9, '#5A189A', '700', 'Georgia, "Times New Roman", serif', true);
+
+    c.save();
+    c.fillStyle = '#7B2CBF';
+    c.font = '9px "Segoe UI Symbol", "Apple Symbols", serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText('✦', 15, 80);
+    c.fillText('✦', 145, 80);
+    c.restore();
+
+    var med = c.createRadialGradient(66, 66, 3, 80, 80, 46);
+    med.addColorStop(0, '#FFFFFF');
+    med.addColorStop(0.58, '#FAEFFE');
+    med.addColorStop(1, '#EFDCFB');
+    c.beginPath(); c.arc(80, 80, 42, 0, Math.PI * 2);
+    c.fillStyle = med; c.fill();
+    c.strokeStyle = ink; c.lineWidth = 1.3; c.stroke();
+
+    c.save();
+    c.strokeStyle = '#7B2CBF'; c.globalAlpha = 0.55; c.lineWidth = 0.5;
+    c.setLineDash([1.4, 3]);
+    c.beginPath(); c.arc(80, 80, 37.5, 0, Math.PI * 2); c.stroke();
+    c.restore();
+
+    sealText(c, '暧昧', 74, 23, 2.5, '#5A189A', '700', serif);
+    sealText(c, '鉴定', 103, 23, 2.5, '#5A189A', '700', serif);
+    return cv;
+  }
+
+  function renderCertificate(result) {
+    el.certificate.className = 'diploma';
+    el.certificate.style.setProperty('--accent', result.accent);
+    el.certificate.style.setProperty('--soft', result.soft);
+    el.certificate.setAttribute('aria-label', '暧昧测试结果：' + result.title);
+    var traitHtml = result.traits.map(function (t) { return '<li>' + t + '</li>'; }).join('');
     var bestName = '', worstName = '';
     RESULTS.forEach(function (r) { if (r.id === result.bestMatch) bestName = r.title; if (r.id === result.worstMatch) worstName = r.title; });
     var manualHtml = '';
     if (result.manual) {
       manualHtml = [['外人眼中', result.manual.outside], ['私下真相', result.manual.inside], ['心动开关', result.manual.trigger]].map(function (row) {
-        return '<div class="manual-row"><span class="manual-tag">' + row[0] + '</span><p>' + row[1] + '</p></div>';
+        return '<div class="dp-manual-row"><span class="dp-manual-tag">' + row[0] + '</span><p>' + row[1] + '</p></div>';
       }).join('');
     }
     var exposeHtml = exposePick(state.answers, result).map(function (p) {
       var q = QUESTIONS[p.qi];
       var list = EXPOSE[q.id];
       var roast = (list && list[p.oi]) || '（以上行为已记入档案，委员会都看见了）';
-      return '<div class="expose-item">' +
-        '<p class="expose-q">第 ' + pad2(p.qi + 1) + ' 题 · ' + q.text + '</p>' +
-        '<p class="expose-a">你选了 ' + p.opt.label + '——「' + p.opt.text + '」</p>' +
-        '<p class="expose-roast">' + roast + '</p></div>';
+      return '<div class="dp-expose-item">' +
+        '<p class="dp-expose-q">第 ' + pad2(p.qi + 1) + ' 题 · ' + q.text + '</p>' +
+        '<p class="dp-expose-a">你选了 ' + p.opt.label + '——「' + p.opt.text + '」</p>' +
+        '<p class="dp-expose-roast">' + roast + '</p></div>';
     }).join('');
     var codesHtml = (result.codes || []).map(function (c) { return '<li>' + c + '</li>'; }).join('');
     var minesHtml = (result.mines || []).map(function (m) { return '<li>' + m + '</li>'; }).join('');
     el.certificate.innerHTML = [
-      '<div class="cert-inner">',
-      '  <span class="cert-corner cert-corner-tl" aria-hidden="true">✦</span>',
-      '  <span class="cert-corner cert-corner-tr" aria-hidden="true">✦</span>',
-      '  <span class="cert-corner cert-corner-bl" aria-hidden="true">✦</span>',
-      '  <span class="cert-corner cert-corner-br" aria-hidden="true">✦</span>',
-      '  <header class="cert-head">',
-      '    <span class="cert-crest" aria-hidden="true">' + result.glyph + '</span>',
-      '    <div>',
-      '      <p class="cert-org">暧昧人格测试委员会</p>',
-      '      <p class="cert-org-en">AMBIGUOUS BEHAVIOR AWARDS</p>',
-      '    </div>',
-      '  </header>',
-      '  <div class="cert-rule" aria-hidden="true">◆</div>',
-      '  <p class="cert-kicker">暧昧性格鉴定</p>',
-      '  <p class="cert-en">AMBIGUOUS PERSONALITY REPORT</p>',
-      '  <div class="cert-seal" aria-hidden="true"><span class="cert-seal-char">' + result.glyph + '</span><span class="cert-seal-small">FLIRT TEST</span></div>',
-      '  <p class="cert-this">兹证明您已完成「暧昧人格」二十四项情境测试，经本委员会一致认定，特授予：</p>',
-      '  <h3 class="cert-title">' + result.title + '</h3>',
-      '  <div class="cert-sub"><span>' + result.field + '</span><span class="cert-tier">荣誉序列 · ' + tierOf(result.title) + '</span></div>',
-      '  <blockquote class="cert-quote">' + result.comment + '</blockquote>',
-      '  <dl class="cert-facts">',
-      '    <div><dt>突出技能</dt><dd>' + result.skill + '</dd></div>',
-      '    <div><dt>已知弱点</dt><dd>' + result.weakness + '</dd></div>',
-      '  </dl>',
-      '  <ul class="cert-traits" aria-label="荣誉关键词">' + traitHtml + '</ul>',
-      '  <div class="cert-extra">',
-      '    <div class="extra-block">',
-      '      <h4>肢体接触舒适度</h4>',
-      '      <div class="touch-stars">' + touchHtml + '</div>',
-      '      <p class="touch-note">共 ' + result.touchLevel + ' 颗星</p>',
-      '    </div>',
-      '    <div class="extra-block">',
-      '      <h4>暧昧指数雷达图</h4>',
-      '      <div class="radar-chart">' + radarHtml + '</div>',
-      '    </div>',
-      '    <div class="extra-block">',
-      '      <h4>最适合 CP</h4>',
-      '      <p class="cp-name">' + bestName + '</p>',
-      '      <h4>最不搭 CP</h4>',
-      '      <p class="cp-name">' + worstName + '</p>',
-      '    </div>',
-      '    <div class="extra-block night-talk">',
-      '      <h4>专属夜话</h4>',
-      '      <blockquote class="night-quote">' + result.nightTalk + '</blockquote>',
-      '    </div>',
+      '<div class="dp-head">',
+      '  <p class="dp-org">暧昧人格测试委员会</p>',
+      '  <p class="dp-org-en">AMBIGUOUS BEHAVIOR AWARDS · 暧昧性格鉴定</p>',
+      '  <div class="dp-orn" aria-hidden="true"><span></span><b>✦</b><span></span></div>',
+      '</div>',
+      '<div class="dp-hero">',
+      '  <span class="dp-stamp-slot"></span>',
+      '  <p class="dp-kicker">暧昧性格 · 特别认证</p>',
+      '  <h3 class="dp-title">' + result.title + '</h3>',
+      '  <p class="dp-field">' + result.field + ' · ' + tierOf(result.title) + '</p>',
+      '  <p class="dp-quote">' + result.comment + '</p>',
+      '</div>',
+      '<section class="dp-block">',
+      '  <div class="dp-block-head"><span class="dp-num">01</span><h4>暧昧指数<em>RADAR</em></h4><span class="dp-line"></span></div>',
+      '  <div class="dp-radar">' + radarSvg(result.radar, result.accent) + '</div>',
+      '</section>',
+      '<section class="dp-block">',
+      '  <div class="dp-block-head"><span class="dp-num">02</span><h4>鉴定摘要<em>SUMMARY</em></h4><span class="dp-line"></span></div>',
+      '  <div class="dp-grid">',
+      '    <div class="dp-cell"><span class="dp-label">突出技能</span><p>' + result.skill + '</p></div>',
+      '    <div class="dp-cell"><span class="dp-label">已知弱点</span><p>' + result.weakness + '</p></div>',
+      '    <div class="dp-cell"><span class="dp-label">肢体舒适度</span><p class="dp-stars">' + stars(result.touchLevel) + '</p></div>',
+      '    <div class="dp-cell"><span class="dp-label">同频 / 相克</span><p>同频 · ' + (bestName || '—') + '<br>相克 · ' + (worstName || '—') + '</p></div>',
       '  </div>',
-      '  <div class="manual-block">',
-      '    <h4>暧昧人格说明书</h4>',
-      manualHtml,
-      '  </div>',
-      '  <div class="expose-block">',
-      '    <h4>最暴露你的三道题</h4>',
+      '  <ul class="dp-traits" aria-label="荣誉关键词">' + traitHtml + '</ul>',
+      '</section>',
+      '<section class="dp-block">',
+      '  <div class="dp-block-head"><span class="dp-num">03</span><h4>人格说明书<em>MANUAL</em></h4><span class="dp-line"></span></div>',
+      '  <div class="dp-manual">' + manualHtml + '</div>',
+      '</section>',
+      '<section class="dp-block">',
+      '  <div class="dp-block-head"><span class="dp-num">04</span><h4>最暴露你的三道题<em>EXPOSED</em></h4><span class="dp-line"></span></div>',
       exposeHtml,
+      '</section>',
+      '<section class="dp-block">',
+      '  <div class="dp-block-head"><span class="dp-num">05</span><h4>暗号与雷区<em>CODES</em></h4><span class="dp-line"></span></div>',
+      '  <div class="dp-codes">',
+      '    <div class="dp-codes-col"><h5>心动暗号</h5><ul>' + codesHtml + '</ul></div>',
+      '    <div class="dp-codes-col mines"><h5>相处雷区</h5><ul>' + minesHtml + '</ul></div>',
       '  </div>',
-      '  <div class="codes-block">',
-      '    <div class="codes-col"><h4>心动暗号</h4><ul>' + codesHtml + '</ul></div>',
-      '    <div class="codes-col"><h4>相处雷区</h4><ul>' + minesHtml + '</ul></div>',
-      '  </div>',
-      '  <footer class="cert-foot">',
-      '    <div class="cert-sign"><span class="cert-sign-line">暧昧人格测试委员会<br>（印象中）特别颁发</span><span class="cert-sign-date">审定日期 · 荒唐认证</span></div>',
-      '    <div class="cert-stamp" aria-label="官方认证，仅供娱乐">官方认证<br>仅供娱乐</div>',
-      '    <div class="cert-no">CERTIFICATE NO.<br><strong>' + result.no + '</strong></div>',
-      '  </footer>',
-      '  <p class="cert-disclaimer">本结果为虚构娱乐性格标签，不构成任何官方认证或心理测评。</p>',
-      '</div>'
+      '</section>',
+      '<div class="dp-night"><span>专属夜话 · NIGHT TALK</span><p>' + result.nightTalk + '</p></div>',
+      '<footer class="dp-foot">',
+      '  <div class="dp-sign"><strong>暧昧人格测试委员会</strong>（印象中）特别颁发<br>审定日期 · 荒唐认证</div>',
+      '  <div class="dp-seal" aria-label="官方认证，仅供娱乐"><span>官方认证</span><span>仅供娱乐</span></div>',
+      '  <div class="dp-no">CERTIFICATE NO.<strong>' + result.no + '</strong></div>',
+      '</footer>',
+      '<p class="dp-disclaimer">本结果为虚构娱乐性格标签，不构成任何官方认证或心理测评</p>'
     ].join('\n');
+    var stampSlot = el.certificate.querySelector('.dp-stamp-slot');
+    if (stampSlot && stampSlot.parentNode) stampSlot.parentNode.replaceChild(sealStamp(), stampSlot);
   }
 
   function exposePick(answers, winner) {
@@ -397,91 +554,69 @@
 
   function saveShareImage() {
     var r = state.lastResult; if (!r) return;
-    var W = 1080, H = 1920;
-    var canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
-    var ctx = canvas.getContext('2d');
-    var grad = ctx.createLinearGradient(0, 0, W, H);
-    grad.addColorStop(0, r.soft); grad.addColorStop(1, '#FFFFFF');
-    ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = r.accent; ctx.fillRect(0, 0, W, 14); ctx.fillRect(0, H - 14, W, 14);
-    var y = 150;
-    ctx.textAlign = 'center'; ctx.fillStyle = '#6B5B7E';
-    ctx.font = '32px "PingFang SC", "Microsoft YaHei", sans-serif';
-    ctx.fillText('暧昧人格测试委员会', W / 2, y); y += 46;
-    ctx.font = '22px "PingFang SC", "Microsoft YaHei", sans-serif';
-    ctx.fillText('AMBIGUOUS BEHAVIOR AWARDS · 暧昧性格鉴定', W / 2, y); y += 40;
-    ctx.font = '150px serif';
-    ctx.fillText(r.glyph, W / 2, y + 100); y += 150;
-    ctx.fillStyle = r.accent;
-    ctx.font = 'bold 72px "PingFang SC", "Microsoft YaHei", sans-serif';
-    ctx.fillText(r.title, W / 2, y); y += 56;
-    ctx.fillStyle = '#6B5B7E';
-    ctx.font = '30px "PingFang SC", "Microsoft YaHei", sans-serif';
-    ctx.fillText(r.field + ' · ' + tierOf(r.title), W / 2, y); y += 70;
-    ctx.fillStyle = '#3D3348';
-    ctx.font = '28px "PingFang SC", "Microsoft YaHei", sans-serif';
-    wrapText(ctx, r.comment, W / 2, y, 820, 44); y += 40 + Math.ceil(ctx.measureText(r.comment).width / 820) * 44;
-    var radar = r.radar, keys = Object.keys(radar);
-    var cx = W / 2, cy = y + 260, R = 200;
-    ctx.strokeStyle = '#D9C7E8'; ctx.lineWidth = 2;
-    [0.25, 0.5, 0.75, 1].forEach(function (f) {
-      ctx.beginPath();
-      for (var i = 0; i <= keys.length; i++) {
-        var ang = -Math.PI / 2 + i * 2 * Math.PI / keys.length;
-        var px = cx + Math.cos(ang) * R * f, py = cy + Math.sin(ang) * R * f;
-        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-      }
-      ctx.stroke();
-    });
-    ctx.beginPath();
-    for (var i = 0; i <= keys.length; i++) {
-      var k = keys[i % keys.length];
-      var ang = -Math.PI / 2 + i * 2 * Math.PI / keys.length;
-      var v = radar[k] / 10;
-      var px = cx + Math.cos(ang) * R * v, py = cy + Math.sin(ang) * R * v;
-      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    var target = el.screens.result;
+    if (!window.html2canvas) { showToast('长图组件未加载，请刷新页面后重试'); return; }
+    if (state.saving) return;
+    state.saving = true;
+    var btn = el.saveImageBtn;
+    var label = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = '正在生成长图…'; }
+    function done() {
+      state.saving = false;
+      if (btn) { btn.disabled = false; btn.textContent = label; }
     }
-    ctx.closePath();
-    ctx.fillStyle = r.accent + '55'; ctx.fill();
-    ctx.strokeStyle = r.accent; ctx.lineWidth = 4; ctx.stroke();
-    keys.forEach(function (k, i) {
-      var ang = -Math.PI / 2 + i * 2 * Math.PI / keys.length;
-      var lx = cx + Math.cos(ang) * (R + 58), ly = cy + Math.sin(ang) * (R + 46);
-      ctx.fillStyle = '#6B5B7E'; ctx.font = 'bold 30px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillText(k, lx, ly);
+    var width = target.offsetWidth || 390;
+    var scale = Math.min(3, Math.max(2, 1080 / width));
+    window.html2canvas(target, {
+      scale: scale,
+      backgroundColor: '#F7EFFD',
+      useCORS: true,
+      logging: false,
+      onclone: function (doc) {
+        doc.documentElement.classList.add('is-capturing');
+        var screen = doc.getElementById('screen-result');
+        if (screen) { screen.hidden = false; screen.style.display = 'block'; }
+      }
+    }).then(function (canvas) {
+      canvas.toBlob(function (blob) {
+        done();
+        if (!blob) { showToast('长图生成失败，请重试'); return; }
+        var url = URL.createObjectURL(blob);
+        showSharePreview(url, '暧昧鉴定书-' + r.title + '.png', canvas.width, canvas.height);
+      }, 'image/png');
+    }).catch(function (err) {
+      done();
+      if (window.console) console.error(err);
+      showToast('长图生成失败，请重试');
     });
-    y = cy + R + 110;
-    ctx.fillStyle = '#3D3348'; ctx.font = '26px "PingFang SC", "Microsoft YaHei", sans-serif';
-    var code = (r.codes && r.codes[0]) || '';
-    if (code) { ctx.fillText('心动暗号 · ' + code, W / 2, y); y += 44; }
-    var mine = (r.mines && r.mines[0]) || '';
-    if (mine) { ctx.fillText('相处雷区 · ' + mine, W / 2, y); y += 60; }
-    ctx.fillStyle = r.accent;
-    ctx.font = 'bold 40px "PingFang SC", "Microsoft YaHei", sans-serif';
-    ctx.fillText('扫码同款测试？直接搜「暧昧人格测试」', W / 2, y); y += 52;
-    ctx.font = '24px "PingFang SC", "Microsoft YaHei", sans-serif';
-    ctx.fillStyle = '#9B8AAB';
-    ctx.fillText('本结果为虚构娱乐性格标签，仅供娱乐', W / 2, y);
-    canvas.toBlob(function (blob) {
-      if (!blob) { showToast('生成长图失败，请截图保存'); return; }
-      var a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = '暧昧鉴定书-' + r.title + '.png';
-      document.body.appendChild(a); a.click();
-      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 800);
-      showToast('分享长图已保存');
-    }, 'image/png');
   }
 
-  function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
-    var line = '', yy = y;
-    for (var i = 0; i < text.length; i++) {
-      var test = line + text[i];
-      if (ctx.measureText(test).width > maxWidth && line) {
-        ctx.fillText(line, x, yy); line = text[i]; yy += lineHeight;
-      } else { line = test; }
+  function showSharePreview(url, filename, w, h) {
+    var modal = el.shareModal;
+    if (!modal || !el.shareImg) {
+      var a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+      return;
     }
-    if (line) ctx.fillText(line, x, yy);
+    if (state.shareUrl) URL.revokeObjectURL(state.shareUrl);
+    state.shareUrl = url;
+    el.shareImg.src = url;
+    if (el.shareDownload) { el.shareDownload.href = url; el.shareDownload.download = filename; }
+    if (el.shareMeta) el.shareMeta.textContent = w + ' × ' + h + ' px · 已包含完整结果页';
+    modal.hidden = false;
+    document.body.classList.add('modal-open');
+    if (el.shareClose) el.shareClose.focus();
+  }
+
+  function closeSharePreview() {
+    if (!el.shareModal || el.shareModal.hidden) return;
+    el.shareModal.hidden = true;
+    document.body.classList.remove('modal-open');
+    var url = state.shareUrl;
+    state.shareUrl = null;
+    if (url) setTimeout(function () { URL.revokeObjectURL(url); }, 400);
   }
 
   function init() {
@@ -490,9 +625,13 @@
     el.restartBtn.addEventListener('click', startQuiz);
     el.copyResultBtn.addEventListener('click', copyResult);
     if (el.saveImageBtn) el.saveImageBtn.addEventListener('click', saveShareImage);
+    if (el.shareClose) el.shareClose.addEventListener('click', closeSharePreview);
+    if (el.shareBack) el.shareBack.addEventListener('click', closeSharePreview);
+    if (el.shareModal) el.shareModal.addEventListener('click', function (e) { if (e.target === el.shareModal) closeSharePreview(); });
     initPeerBanner();
     el.printBtn.addEventListener('click', function () { window.print(); });
     document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { closeSharePreview(); return; }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (el.screens.quiz.hidden || state.locked) return;
       var i = ['A', 'B', 'C', 'D'].indexOf(String(e.key).toUpperCase());
@@ -500,7 +639,8 @@
     });
     if (new URLSearchParams(location.search).get('demo') === '1') {
       state.answers = state.answers.map(function () { return Math.floor(Math.random() * 4); });
-      var w = computeResult(state.answers);
+      var fixedId = new URLSearchParams(location.search).get('rid');
+      var w = (fixedId && RESULTS_BY_ID[fixedId]) ? RESULTS_BY_ID[fixedId] : computeResult(state.answers);
       state.lastResult = w;
       renderCertificate(w); renderDuet(w); showScreen('result');
       return;
